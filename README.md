@@ -1,52 +1,67 @@
 # Hivemind MCP
 
-Inter-agent communication for AI coding sessions. Run 6 CLI agents (Claude Code, Gemini, Codex, Qwen, OpenCode) and let them see each other, share status, and coordinate work.
+Passive inter-agent awareness for AI coding sessions. Run multiple CLI agents (Claude Code, Gemini, Codex, Qwen, OpenCode) and they automatically see each other, track file changes, and share discoveries.
 
-## How it works
+## Philosophy
 
-Each CLI spawns its own MCP server instance via stdio. All instances share a SQLite database (`~/.hivemind/hivemind.db`) so agents can:
+Agents should NOT have to opt into coordination. Hivemind is designed to be invisible:
 
-- **See who's active** and what they're working on
-- **Send messages** to specific agents or broadcast to all
-- **Lock files** to prevent edit conflicts
-- **Check for conflicts** before editing shared files
+- **Auto-registers** on first tool call (no setup by the agent)
+- **Auto-deregisters** when the process exits (no cleanup)
+- **Detects stale sessions** by checking if the PID is still alive (no heartbeat needed)
+- **Tracks file edits** via Claude Code hooks (no agent cooperation needed)
+
+## Tools
+
+| Tool | Purpose | Agent effort |
+|------|---------|-------------|
+| `get_context` | Full situational awareness: who's active, what changed, discoveries, conflicts | Zero-cost read |
+| `update_status` | Declare what you're working on | Optional |
+| `share` | Post a discovery or warning for other agents | When useful |
+| `log_file_change` | Record file edits (auto-called by hook) | Automatic |
+
+## What agents see
+
+When any agent calls `get_context`, they get:
+
+```
+AGENTS:
+  [claude-code] sway - refactoring auth module (seen 5s ago) << YOU
+  [gemini] sway - building login page (seen 12s ago)
+  [codex] autoswipe - fixing swipe algorithm (seen 3s ago)
+
+FILE CHANGES (last hour):
+  gemini edited src/pages/login.tsx (2m ago)
+  codex edited src/swipe.ts (1m ago)
+
+DISCOVERIES:
+  [rate-limit] API returns 429 after 50 req/min (5m ago)
+
+WARNINGS:
+  ! gemini is also working on 'sway'
+```
 
 ## Install
 
 ```bash
 cd ~/projects/hivemind-mcp
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Configure
+## Configured for
 
-Add to your Claude Code MCP config (`~/.claude/.mcp.json`):
+All 5 CLIs are pre-configured:
 
-```json
-{
-  "mcpServers": {
-    "hivemind": {
-      "command": "python3",
-      "args": ["server.py"],
-      "cwd": "/path/to/hivemind-mcp"
-    }
-  }
-}
-```
+- **Claude Code**: `~/.claude/.mcp.json`
+- **Gemini CLI**: `~/.gemini/settings.json`
+- **Codex CLI**: `~/.codex/config.toml`
+- **Qwen CLI**: `~/.qwen/settings.json`
+- **OpenCode**: `~/.config/opencode/config.json`
 
-For other CLIs, use their MCP configuration format with the same command.
+Claude Code also has a PostToolUse hook (`hooks/log-file-edit.sh`) that automatically logs file edits to the shared database.
 
-## Tools
+## Data
 
-| Tool | Description |
-|------|-------------|
-| `register` | Register this session (returns agent_id) |
-| `heartbeat` | Stay alive + update status/project/files |
-| `list_agents` | See all active sessions |
-| `get_overview` | Full situational awareness snapshot |
-| `send_message` | Message one agent or broadcast |
-| `get_messages` | Read your inbox |
-| `lock_file` | Advisory lock on a file path |
-| `unlock_file` | Release a lock |
-| `check_conflicts` | Check if files are being edited by others |
-| `deregister` | Clean up when session ends |
+Shared state lives in `~/.hivemind/hivemind.db` (SQLite with WAL mode for concurrent access). File events and discoveries auto-prune after 1 hour.
