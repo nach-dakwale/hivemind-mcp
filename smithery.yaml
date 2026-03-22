@@ -1,0 +1,24 @@
+# Smithery configuration for Hivemind MCP
+# https://smithery.ai/docs/config
+
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      hivemindDb:
+        type: string
+        description: "Path to the SQLite database file. Defaults to ~/.hivemind/hivemind.db"
+    required: []
+  commandFunction: |-
+    (config) => {
+      const env = {};
+      if (config.hivemindDb) {
+        env.HIVEMIND_DB = config.hivemindDb;
+      }
+      return {
+        command: "python3",
+        args: ["-m", "fastmcp", "run", "server.py"],
+        env
+      };
+    }
