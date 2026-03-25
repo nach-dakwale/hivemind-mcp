@@ -109,13 +109,22 @@ def _detect_cli() -> str:
         return "qwen"
     if "opencode" in env.get("_", "").lower():
         return "opencode"
-    # Try parent process name
+    # Try parent process name (macOS + Linux)
     try:
+        import subprocess
         ppid = os.getppid()
-        cmdline = Path(f"/proc/{ppid}/cmdline").read_text()
+        # macOS: use ps; Linux: try /proc first
+        try:
+            cmdline = Path(f"/proc/{ppid}/cmdline").read_text()
+        except Exception:
+            result = subprocess.run(
+                ["ps", "-o", "command=", "-p", str(ppid)],
+                capture_output=True, text=True, timeout=2
+            )
+            cmdline = result.stdout
         for name in ("claude", "gemini", "codex", "qwen", "opencode"):
             if name in cmdline.lower():
-                return name
+                return name if name != "claude" else "claude-code"
     except Exception:
         pass
     return "unknown"
